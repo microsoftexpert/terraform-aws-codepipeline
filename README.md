@@ -39,16 +39,16 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ## 🗺️ Where this fits in the family
 
-`tf-mod-aws-codepipeline` sits at the orchestration layer — it consumes a role, a bucket name, and a CMK from three foundation modules, and its resources are invoked at execution time by build/deploy targets it never creates.
+`terraform-aws-codepipeline` sits at the orchestration layer — it consumes a role, a bucket name, and a CMK from three foundation modules, and its resources are invoked at execution time by build/deploy targets it never creates.
 
 ```mermaid
 flowchart LR
- iam["tf-mod-aws-iam-role"]
- s3["tf-mod-aws-s3-bucket"]
- kms["tf-mod-aws-kms"]
- sns["tf-mod-aws-sns"]
- cc["tf-mod-aws-codeconnections<br/>(future, Phase 5)"]
- cp["tf-mod-aws-codepipeline"]
+ iam["terraform-aws-iam-role"]
+ s3["terraform-aws-s3-bucket"]
+ kms["terraform-aws-kms"]
+ sns["terraform-aws-sns"]
+ cc["terraform-aws-codeconnections<br/>(future, Phase 5)"]
+ cp["terraform-aws-codepipeline"]
  cb["aws_codebuild_project<br/>(out-of-scope, by name)"]
  cd["aws_codedeploy_*<br/>(out-of-scope, by name)"]
  ecs["aws_ecs_service<br/>(out-of-scope, by name)"]
@@ -76,7 +76,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
- subgraph MOD["tf-mod-aws-codepipeline"]
+ subgraph MOD["terraform-aws-codepipeline"]
  cp["aws_codepipeline.this<br/>(keystone)"]
 
  subgraph AS["Artifact stores"]
@@ -145,7 +145,7 @@ Least-privilege actions the **Terraform execution identity** needs:
 
 ### ⚠️ Transitive-permissions gotcha — the pipeline's OWN service role, not the caller's identity
 
-This module never creates or attaches policy to `role_arn` — that is `tf-mod-aws-iam-role`'s / the caller's job — but this is flagged prominently because it is the **single most common CodePipeline failure mode in the field**, directly analogous to a CloudFormation deploy-role gap. The pipeline's **service role** needs permissions far broader than anything this module's resources touch, because CodePipeline actions invoke other services **on the pipeline's behalf, at execution time**, using that role:
+This module never creates or attaches policy to `role_arn` — that is `terraform-aws-iam-role`'s / the caller's job — but this is flagged prominently because it is the **single most common CodePipeline failure mode in the field**, directly analogous to a CloudFormation deploy-role gap. The pipeline's **service role** needs permissions far broader than anything this module's resources touch, because CodePipeline actions invoke other services **on the pipeline's behalf, at execution time**, using that role:
 
 | Action target | Permissions the SERVICE ROLE needs |
 |---|---|
@@ -166,9 +166,9 @@ Union the statements for every action type actually used across every stage into
 ## 📋 AWS Prerequisites
 
 - **No service-linked role** required for `aws_codepipeline`, `aws_codepipeline_webhook`, or `aws_codestarnotifications_notification_rule`.
-- **Artifact store bucket must pre-exist** (from `tf-mod-aws-s3-bucket`) in the **same Region as the pipeline** for the primary store; cross-region pipelines need one additional bucket **per Region** wired via `cross_region_artifact_stores`.
+- **Artifact store bucket must pre-exist** (from `terraform-aws-s3-bucket`) in the **same Region as the pipeline** for the primary store; cross-region pipelines need one additional bucket **per Region** wired via `cross_region_artifact_stores`.
 - **KMS CMK must be symmetric.** CodePipeline does not support asymmetric KMS keys for artifact-store encryption; the CMK's key policy must separately grant `kms:Decrypt`/`kms:GenerateDataKey`/`kms:Encrypt` to the pipeline service role (and to any cross-account principal for cross-account pipelines).
-- **Pipeline service role trust policy** must trust `codepipeline.amazonaws.com` (`sts:AssumeRole`) — provided by `tf-mod-aws-iam-role`, not this module.
+- **Pipeline service role trust policy** must trust `codepipeline.amazonaws.com` (`sts:AssumeRole`) — provided by `terraform-aws-iam-role`, not this module.
 - **V1 vs V2:** `trigger` and `variable` blocks, and `QUEUED`/`PARALLEL` `execution_mode`, are valid only when `pipeline_type = "V2"` — enforced here via cross-variable `validation {}` blocks. V1 is the provider default.
 - **Webhooks are a legacy integration path.** AWS now recommends `CodeStarSourceConnection` (a CodeConnections resource, consumed here only as a `ConnectionArn` string) for GitHub/GitHub Enterprise Server/Bitbucket Cloud/GitLab — keep `webhooks` empty for new pipelines using that pattern.
 - **Region availability:** CodePipeline is available only in a subset of AWS Regions — confirm before wiring `cross_region_artifact_stores` at a Region CodePipeline doesn't support.
@@ -185,7 +185,7 @@ Union the statements for every action type actually used across every stage into
 ## 📁 Module Structure
 
 ```
-tf-mod-aws-codepipeline/
+terraform-aws-codepipeline/
 ├── providers.tf # terraform{} + required_providers (aws >= 6.0, < 7.0); no provider block
 ├── variables.tf # name, role_arn, artifact store, stages, V2 blocks, webhooks, notifications, tags
 ├── main.tf # aws_codepipeline.this + aws_codepipeline_webhook.this + aws_codestarnotifications_notification_rule.this
@@ -200,29 +200,29 @@ tf-mod-aws-codepipeline/
 
 ```hcl
 module "pipeline_role" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-iam-role?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-iam-role?ref=v1.0.0"
   name   = "casey-app-pipeline"
-  # trust policy: codepipeline.amazonaws.com — see tf-mod-aws-iam-role docs
+  # trust policy: codepipeline.amazonaws.com — see terraform-aws-iam-role docs
 }
 
 module "artifact_bucket" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-s3-bucket?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-s3-bucket?ref=v1.0.0"
   name   = "casey-app-pipeline-artifacts"
 }
 
 module "artifact_kms" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   alias  = "casey/app-pipeline-artifacts"
 }
 
 module "pipeline" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-codepipeline?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-codepipeline?ref=v1.0.0"
 
   name     = "casey-app"
-  role_arn = module.pipeline_role.arn # wired from tf-mod-aws-iam-role
+  role_arn = module.pipeline_role.arn # wired from terraform-aws-iam-role
 
   artifact_store_bucket_name = module.artifact_bucket.name # BUCKET NAME, not.arn
-  kms_key_arn                = module.artifact_kms.arn     # wired from tf-mod-aws-kms
+  kms_key_arn                = module.artifact_kms.arn     # wired from terraform-aws-kms
 
   stages = [
     {
@@ -268,12 +268,12 @@ module "pipeline" {
 
 | Input | Type | Source module |
 |---|---|---|
-| `role_arn` | `string` (ARN, required) | `tf-mod-aws-iam-role` — pipeline service role; caller's Terraform identity needs `iam:PassRole` on this ARN |
-| `artifact_store_bucket_name` | `string` (bucket **name**, required) | `tf-mod-aws-s3-bucket` — the `name` output, **not** `arn` |
-| `kms_key_arn` | `string` (ARN, required) | `tf-mod-aws-kms` — must be a symmetric CMK |
-| `cross_region_artifact_stores[*].kms_key_arn` | `string` (ARN, optional) | `tf-mod-aws-kms` (a Region-local CMK per entry) |
-| `notification_rules[*].targets[*].address` | `string` (ARN, optional) | `tf-mod-aws-sns` — the topic's own policy must separately allow `codestar-notifications.amazonaws.com` to publish |
-| `stages[*].action[*].configuration.ConnectionArn` (pass-through only) | `string` (free-form config value) | future `tf-mod-aws-codeconnections` — not a typed variable |
+| `role_arn` | `string` (ARN, required) | `terraform-aws-iam-role` — pipeline service role; caller's Terraform identity needs `iam:PassRole` on this ARN |
+| `artifact_store_bucket_name` | `string` (bucket **name**, required) | `terraform-aws-s3-bucket` — the `name` output, **not** `arn` |
+| `kms_key_arn` | `string` (ARN, required) | `terraform-aws-kms` — must be a symmetric CMK |
+| `cross_region_artifact_stores[*].kms_key_arn` | `string` (ARN, optional) | `terraform-aws-kms` (a Region-local CMK per entry) |
+| `notification_rules[*].targets[*].address` | `string` (ARN, optional) | `terraform-aws-sns` — the topic's own policy must separately allow `codestar-notifications.amazonaws.com` to publish |
+| `stages[*].action[*].configuration.ConnectionArn` (pass-through only) | `string` (free-form config value) | future `terraform-aws-codeconnections` — not a typed variable |
 
 ### Emits
 
@@ -296,13 +296,13 @@ module "pipeline" {
 
 ```hcl
 module "pipeline" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-codepipeline?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-codepipeline?ref=v1.0.0"
 
   name     = "casey-minimal"
-  role_arn = module.pipeline_role.arn # tf-mod-aws-iam-role
+  role_arn = module.pipeline_role.arn # terraform-aws-iam-role
 
-  artifact_store_bucket_name = module.artifact_bucket.name # tf-mod-aws-s3-bucket (name, not arn)
-  kms_key_arn                = module.artifact_kms.arn     # tf-mod-aws-kms
+  artifact_store_bucket_name = module.artifact_bucket.name # terraform-aws-s3-bucket (name, not arn)
+  kms_key_arn                = module.artifact_kms.arn     # terraform-aws-kms
 
   stages = [
     {
@@ -315,7 +315,7 @@ module "pipeline" {
         version          = "1"
         output_artifacts = ["source_output"]
         configuration = {
-          ConnectionArn    = module.github_connection.arn # future tf-mod-aws-codeconnections
+          ConnectionArn    = module.github_connection.arn # future terraform-aws-codeconnections
           FullRepositoryId = "my-org/my-repo"
           BranchName       = "main"
         }
@@ -375,7 +375,7 @@ stages = [
 
 ```hcl
 module "pipeline" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-codepipeline?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-codepipeline?ref=v1.0.0"
 
   name                       = "casey-legacy-github"
   role_arn                   = module.pipeline_role.arn
@@ -400,7 +400,7 @@ module "pipeline" {
 
 # secret_token isolated in its own sensitive variable, keyed the same as webhooks
 module "pipeline_secret" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-codepipeline?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-codepipeline?ref=v1.0.0"
   #... (same module call) — shown separately here only to highlight the field:
   webhook_secret_tokens = {
     github = var.github_webhook_secret # from a secure input, never hardcoded
@@ -414,13 +414,13 @@ module "pipeline_secret" {
 
 ```hcl
 module "pipeline_alerts_topic" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sns?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sns?ref=v1.0.0"
   name   = "casey-app-pipeline-alerts"
   # the topic's own policy must allow codestar-notifications.amazonaws.com to sns:Publish
 }
 
 module "pipeline" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-codepipeline?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-codepipeline?ref=v1.0.0"
   #... name / role_arn / artifact_store_bucket_name / kms_key_arn / stages...
 
   notification_rules = {
@@ -441,7 +441,7 @@ module "pipeline" {
 
 ```hcl
 module "pipeline" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-codepipeline?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-codepipeline?ref=v1.0.0"
 
   name                       = "casey-v2-app"
   pipeline_type              = "V2"
@@ -485,7 +485,7 @@ stages = [
 
 ```hcl
 module "pipeline" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-codepipeline?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-codepipeline?ref=v1.0.0"
 
   name     = "casey-cross-region"
   role_arn = module.pipeline_role.arn
@@ -495,8 +495,8 @@ module "pipeline" {
 
   cross_region_artifact_stores = {
     "us-west-2" = {
-      bucket_name = module.artifact_bucket_usw2.name # regional tf-mod-aws-s3-bucket call
-      kms_key_arn = module.artifact_kms_usw2.arn     # regional tf-mod-aws-kms CMK
+      bucket_name = module.artifact_bucket_usw2.name # regional terraform-aws-s3-bucket call
+      kms_key_arn = module.artifact_kms_usw2.arn     # regional terraform-aws-kms CMK
     }
   }
 
@@ -520,7 +520,7 @@ provider "aws" {
 }
 
 module "pipeline" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-codepipeline?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-codepipeline?ref=v1.0.0"
   #... name / role_arn / artifact_store_bucket_name / kms_key_arn / stages...
 
   tags = {
@@ -537,7 +537,7 @@ module "pipeline" {
 
 ```hcl
 module "pipeline" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-codepipeline?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-codepipeline?ref=v1.0.0"
   #... name / role_arn / artifact_store_bucket_name / kms_key_arn / stages...
 
   notification_rules = {
@@ -561,7 +561,7 @@ module "pipeline" {
 
 ```hcl
 module "pipeline" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-codepipeline?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-codepipeline?ref=v1.0.0"
   #... name / role_arn / artifact_store_bucket_name / kms_key_arn / stages...
 
   webhooks = {
@@ -658,7 +658,7 @@ import {
 ```hcl
 # Foundation: service role, trusted by codepipeline.amazonaws.com
 module "pipeline_role" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-iam-role?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-iam-role?ref=v1.0.0"
   name   = "casey-app-pipeline"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -677,26 +677,26 @@ module "pipeline_role" {
 
 # Foundation: customer-managed CMK for artifact encryption
 module "artifact_kms" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   alias  = "casey/app-pipeline-artifacts"
 }
 
 # Foundation: artifact bucket
 module "artifact_bucket" {
-  source      = "git::https://github.com/microsoftexpert/tf-mod-aws-s3-bucket?ref=v1.0.0"
+  source      = "git::https://github.com/microsoftexpert/terraform-aws-s3-bucket?ref=v1.0.0"
   name        = "casey-app-pipeline-artifacts"
   kms_key_arn = module.artifact_kms.arn
 }
 
 # Foundation: notification topic
 module "pipeline_alerts_topic" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sns?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sns?ref=v1.0.0"
   name   = "casey-app-pipeline-alerts"
 }
 
 # This module — the pipeline itself
 module "pipeline" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-codepipeline?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-codepipeline?ref=v1.0.0"
 
   name     = "casey-app"
   role_arn = module.pipeline_role.arn
@@ -757,7 +757,7 @@ module "pipeline" {
 - **`stage`/`action` are ordered nested blocks, not a keyed collection.** `var.stages` is `list(object(...))` rendered with `dynamic "stage"`/`dynamic "action"`, preserving list order — reordering the list reorders the pipeline graph. There is no natural stable key here the way there is for VPC subnets; list order **is** the semantic key.
 - **Force-new / immutable fields:** `name` (AWS CodePipeline does not support renaming via `UpdatePipeline`). `role_arn`, `artifact_store_bucket_name`, `kms_key_arn`, and `stages` are all updatable in place.
 - **Minimum two stages, first stage Source-only.** Enforced here via `validation {}` blocks on `var.stages` — the provider does not catch either constraint until `CreatePipeline`.
-- **`artifact_store_bucket_name` is the S3 bucket NAME, not the ARN** — a common copy-paste mistake when wiring from `tf-mod-aws-s3-bucket`, whose *primary* output is `arn`. Use the bucket's `name` output instead.
+- **`artifact_store_bucket_name` is the S3 bucket NAME, not the ARN** — a common copy-paste mistake when wiring from `terraform-aws-s3-bucket`, whose *primary* output is `arn`. Use the bucket's `name` output instead.
 - **Only `S3` / `KMS` are valid today.** `artifact_store_type` and `artifact_store_encryption_key_type` are effectively constants, closed via `validation {}` rather than hardcoded, so a future AWS-added value is a variable-value change, not a module change.
 - **Symmetric KMS keys only.** An asymmetric CMK's ARN fails at pipeline **execution** time (artifact encrypt/decrypt), not at `terraform apply` — the provider schema cannot catch this.
 - **`DetectChanges` configuration key.** For `CodeStarSourceConnection` source actions, the `configuration` map's `DetectChanges` key (default `true`) controls whether CodePipeline auto-starts on new commits — a free-form map entry this module cannot validate.
@@ -776,7 +776,7 @@ module "pipeline" {
 | **Least-privilege IAM** | Module never creates or widens the service role's policy; `iam:PassRole` documented as the caller-identity minimum | **No opt-out** — hard invariant |
 | **Webhook secrets** | `secret_token` isolated in its own `sensitive = true` variable, never nested in a non-sensitive output-producing map | none — secret-bearing inputs are always isolated |
 | **Notification detail** | `detail_type` defaults to `"FULL"` (richer audit trail) | set `detail_type = "BASIC"` per rule for lower-volume, summary-only notifications |
-| **Cross-account / cross-region key sharing** | Documented requirement that the CMK's key policy grant the service role — not enforced by this module | caller manages the CMK key policy in `tf-mod-aws-kms` |
+| **Cross-account / cross-region key sharing** | Documented requirement that the CMK's key policy grant the service role — not enforced by this module | caller manages the CMK key policy in `terraform-aws-kms` |
 
 Other principles: the pipeline's service role, artifact bucket, and KMS CMK are deliberately excluded from this module (each is a distinct blast radius owned by a purpose-built sibling module); webhooks/notification rules/cross-region stores/triggers/pipeline variables are all `for_each`-over-map child collections keyed by a stable caller-chosen string, while stages/actions are the one genuinely ordered collection in this module.
 
@@ -851,7 +851,7 @@ webhook_urls = {}
 - AWS — *CodePipeline data protection* / *S3 artifact encryption* (symmetric-KMS-only constraint)
 - AWS — *CodePipeline action reference* (per-action-type service-role permission requirements)
 - AWS — *CodeStar Notifications concepts* (event type id reference for `notification_rules[*].event_type_ids`)
-- — `tf-mod-aws-iam-role`, `tf-mod-aws-s3-bucket`, `tf-mod-aws-kms`, `tf-mod-aws-sns` (sibling modules)
+- — `terraform-aws-iam-role`, `terraform-aws-s3-bucket`, `terraform-aws-kms`, `terraform-aws-sns` (sibling modules)
 
 ---
 

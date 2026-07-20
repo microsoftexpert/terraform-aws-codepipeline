@@ -30,7 +30,7 @@ EOT
 variable "role_arn" {
  description = <<EOT
 ARN of the IAM service role CodePipeline assumes to make calls to other AWS
-services on the pipeline's behalf. REQUIRED. Wire from tf-mod-aws-iam-role
+services on the pipeline's behalf. REQUIRED. Wire from terraform-aws-iam-role
 (arn output); the role's trust policy must allow codepipeline.amazonaws.com to
 sts:AssumeRole.
 
@@ -43,7 +43,7 @@ sts:AssumeRole.
 
  Transitive-permissions gotcha (the role's OWN policy, not the caller's): this
  module never creates or attaches policy to role_arn — that is
- tf-mod-aws-iam-role's / the caller's job. But because CodePipeline actions
+ terraform-aws-iam-role's / the caller's job. But because CodePipeline actions
  invoke other services AT PIPELINE-EXECUTION TIME using this role, the role's
  policy must independently grant everything every configured action needs:
  s3:GetObject/PutObject on the artifact bucket, kms:Decrypt/Encrypt/
@@ -70,7 +70,7 @@ variable "artifact_store_bucket_name" {
 Name (NOT the arn) of the S3 bucket CodePipeline uses as the primary artifact
 store — the artifact_store.location argument takes a bucket NAME, unlike most
 of this library's cross-module wiring which passes an arn. REQUIRED. Wire from
-tf-mod-aws-s3-bucket's name output (not its arn output) — a common copy-paste
+terraform-aws-s3-bucket's name output (not its arn output) — a common copy-paste
 mistake. The bucket must already exist in the SAME Region as this pipeline;
 for cross-region pipelines, add one entry per additional Region to
 cross_region_artifact_stores instead of listing it here.
@@ -94,7 +94,7 @@ ARN (or key id) of the customer-managed KMS key CodePipeline uses to encrypt
 the primary artifact store. REQUIRED — this module always renders an
 encryption_key block; there is no "no encryption" opt-out for the primary
 artifact store per secure-by-default policy (see SCOPE.md). Wire from
-tf-mod-aws-kms (arn output). MUST be a symmetric CMK — CodePipeline does not
+terraform-aws-kms (arn output). MUST be a symmetric CMK — CodePipeline does not
 support asymmetric KMS keys for artifact encryption; supplying one fails at
 pipeline EXECUTION time (encrypt/decrypt), not at terraform apply time. The
 CMK's own key policy must separately grant kms:Decrypt/kms:Encrypt/
@@ -407,7 +407,7 @@ than the pipeline's home Region — and left empty ({}) for single-region
 pipelines. Do NOT add an entry for the pipeline's own Region: that is the
 primary artifact_store_bucket_name / kms_key_arn pair above, which never sets
 region. Each bucket must already exist in the named Region (wire its name from
-a regional tf-mod-aws-s3-bucket call) and each kms_key_arn must be a symmetric
+a regional terraform-aws-s3-bucket call) and each kms_key_arn must be a symmetric
 CMK in that same Region (KMS keys do not span Regions).
 
  cross_region_artifact_stores = {
@@ -618,7 +618,7 @@ caller-chosen name, each rendered as one aws_codestarnotifications_notification_
 targeting THIS pipeline (resource is always this module's own pipeline arn —
 not exposed as a field). The target's own resource policy (e.g. the SNS topic
 policy allowing codestar-notifications.amazonaws.com to sns:Publish) is the
-target module's concern (tf-mod-aws-sns), not this module's.
+target module's concern (terraform-aws-sns), not this module's.
 
  notification_rules = {
  slack = {

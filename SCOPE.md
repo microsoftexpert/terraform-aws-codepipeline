@@ -1,4 +1,4 @@
-# tf-mod-aws-codepipeline — SCOPE
+# terraform-aws-codepipeline — SCOPE
 
 Composite module for a secure-by-default AWS CodePipeline continuous-delivery
 pipeline — the keystone pipeline resource plus its optional legacy webhook
@@ -30,24 +30,24 @@ The module manages **all** of the following (allow-list):
 Referenced by `arn`/`id`, never created here:
 
 - Pipeline service role — `aws_iam_role` + its policy documents (from
-  `tf-mod-aws-iam-role` / `tf-mod-aws-iam-policy`); this module only consumes
+  `terraform-aws-iam-role` / `terraform-aws-iam-policy`); this module only consumes
   `role_arn` and documents the `iam:PassRole` requirement, it never creates
   or attaches policy to the role
-- S3 artifact bucket — `aws_s3_bucket` (from `tf-mod-aws-s3-bucket`, Phase 1);
+- S3 artifact bucket — `aws_s3_bucket` (from `terraform-aws-s3-bucket`, Phase 1);
   the bucket, its versioning, public-access-block, and bucket policy
   (including the `aws:SecureTransport` deny and cross-account grants) are
   entirely the sibling module's concern
 - KMS CMK for artifact-store encryption — `aws_kms_key` / `aws_kms_alias`
-  (from `tf-mod-aws-kms`); this module only consumes `kms_key_arn` and wires
+  (from `terraform-aws-kms`); this module only consumes `kms_key_arn` and wires
   it into `artifact_store.encryption_key`
 - SNS topic for notifications — `aws_sns_topic` + its topic policy allowing
   `codestar-notifications.amazonaws.com` to `sns:Publish` (from
-  `tf-mod-aws-sns`, Phase 2); this module only consumes the topic `arn` as a
+  `terraform-aws-sns`, Phase 2); this module only consumes the topic `arn` as a
   `target`
 - `aws_codestarconnections_connection` (a.k.a. CodeConnections) — the
   AWS-recommended, non-webhook mechanism for GitHub/Bitbucket/GitLab source
   actions (`provider = "CodeStarSourceConnection"`); owned by a future
-  `tf-mod-aws-codeconnections` (or `tf-mod-aws-codestarconnections`) module
+  `terraform-aws-codeconnections` (or `terraform-aws-codestarconnections`) module
   and consumed here only as a `ConnectionArn` string inside a `stage.action`
   `configuration` map — this module never creates a connection
 - `aws_codebuild_project`, `aws_codedeploy_app`/`deployment_group`,
@@ -61,11 +61,11 @@ Referenced by `arn`/`id`, never created here:
 
 | Input | Type | Source module |
 |---|---|---|
-| `role_arn` | string (required) | `tf-mod-aws-iam-role` — pipeline service role assumable by `codepipeline.amazonaws.com`; caller's Terraform identity needs `iam:PassRole` on this arn |
-| `artifact_store.location` (bucket name) | string (required) | `tf-mod-aws-s3-bucket` — bucket **name**, not arn (the provider argument is the bucket name) |
-| `artifact_store.encryption_key.id` (KMS key) | string (required for secure default) | `tf-mod-aws-kms` — key `arn` or `id`; **must be a symmetric CMK** (CodePipeline does not support asymmetric KMS keys) |
-| `notification_target_arn` | string (optional, per notification rule) | `tf-mod-aws-sns` (Phase 2) — SNS topic `arn`; the topic's own policy must separately allow `codestar-notifications.amazonaws.com` to publish |
-| `codestar_connection_arn` (pass-through only) | string (optional, embedded in `stage.action.configuration`) | future `tf-mod-aws-codeconnections` — not a typed module variable, just documented as a common `configuration` value for `CodeStarSourceConnection` actions |
+| `role_arn` | string (required) | `terraform-aws-iam-role` — pipeline service role assumable by `codepipeline.amazonaws.com`; caller's Terraform identity needs `iam:PassRole` on this arn |
+| `artifact_store.location` (bucket name) | string (required) | `terraform-aws-s3-bucket` — bucket **name**, not arn (the provider argument is the bucket name) |
+| `artifact_store.encryption_key.id` (KMS key) | string (required for secure default) | `terraform-aws-kms` — key `arn` or `id`; **must be a symmetric CMK** (CodePipeline does not support asymmetric KMS keys) |
+| `notification_target_arn` | string (optional, per notification rule) | `terraform-aws-sns` (Phase 2) — SNS topic `arn`; the topic's own policy must separately allow `codestar-notifications.amazonaws.com` to publish |
+| `codestar_connection_arn` (pass-through only) | string (optional, embedded in `stage.action.configuration`) | future `terraform-aws-codeconnections` — not a typed module variable, just documented as a common `configuration` value for `CodeStarSourceConnection` actions |
 
 ## Required IAM permissions
 
@@ -91,7 +91,7 @@ Least-privilege actions the Terraform identity needs:
 ### Transitive-permissions gotcha (the pipeline's OWN service role, not the caller's identity)
 
 > ⚠️ This module does not create or attach any policy to `role_arn` — that is
-> `tf-mod-aws-iam-role`'s / the caller's job — but the SCOPE.md flags this
+> `terraform-aws-iam-role`'s / the caller's job — but the SCOPE.md flags this
 > prominently because it is the single most common CodePipeline failure mode
 > in the field, directly analogous to the CloudFormation module's
 > transitive-permissions gotcha.
@@ -139,7 +139,7 @@ actions a given pipeline uses.
 
 - **No service-linked role** required for `aws_codepipeline`,
   `aws_codepipeline_webhook`, or `aws_codestarnotifications_notification_rule`.
-- **Artifact store bucket must pre-exist** (from `tf-mod-aws-s3-bucket`) in
+- **Artifact store bucket must pre-exist** (from `terraform-aws-s3-bucket`) in
   the **same region as the pipeline** for single-region pipelines;
   cross-region pipelines require one artifact store **per region** with a
   `region` argument on each `artifact_store` block, each pointing to a bucket
@@ -151,7 +151,7 @@ actions a given pipeline uses.
   pipelines).
 - **Pipeline service role trust policy** must trust
   `codepipeline.amazonaws.com` (`sts:AssumeRole`); provided by
-  `tf-mod-aws-iam-role`, not this module.
+  `terraform-aws-iam-role`, not this module.
 - **V1 vs V2 pipeline type:** `trigger` and `variable` blocks are valid **only**
   when `pipeline_type = "V2"`; `QUEUED`/`PARALLEL` `execution_mode` values
   likewise require V2. V1 remains the provider default.
@@ -206,7 +206,7 @@ actions a given pipeline uses.
   Source actions — the provider does not enforce this at plan time, but
   `CreatePipeline` rejects a pipeline that violates it.
 - **`artifact_store.location` is the S3 bucket NAME, not the ARN** — a common
-  copy-paste mistake when wiring from `tf-mod-aws-s3-bucket`, which emits
+  copy-paste mistake when wiring from `terraform-aws-s3-bucket`, which emits
   `arn` as its primary output.
 - **Only `S3` is a valid `artifact_store.type`** and only `KMS` is a valid
   `encryption_key.type` — both are effectively constants today, but the
@@ -244,7 +244,7 @@ actions a given pipeline uses.
 | Posture | Default | Opt-out |
 |---|---|---|
 | Artifact store encryption | Customer-managed KMS key **required** — `kms_key_arn` has no default and `artifact_store.encryption_key` is always rendered | not opt-out for the primary artifact store — supply an AWS-managed-key-backed alias if a CMK is genuinely undesired; there is no "no encryption" mode since S3 default encryption always applies at minimum |
-| Cross-account / cross-region key sharing | Documented requirement that the CMK's key policy grant the pipeline service role (and any cross-account principal) — not enforced by this module | caller manages the CMK key policy in `tf-mod-aws-kms` |
+| Cross-account / cross-region key sharing | Documented requirement that the CMK's key policy grant the pipeline service role (and any cross-account principal) — not enforced by this module | caller manages the CMK key policy in `terraform-aws-kms` |
 | Webhook authentication | `authentication_configuration.secret_token` lives in its own `sensitive = true` variable (`webhook_secret_tokens`, keyed the same as `webhooks`) rather than nested inside the non-sensitive `webhooks` map — Terraform has no per-field sensitivity inside a complex-typed variable, so isolating the secret is the only way to keep `webhook_arns`/`webhook_urls` unmarked. Never emitted as an output. | none — secret-bearing inputs are always isolated and marked sensitive |
 | Artifact-store / encryption-key type | `artifact_store_type` ("S3") and `artifact_store_encryption_key_type` ("KMS") are closed-value-set variables (`validation {}` pins them to the only value AWS currently accepts) rather than hardcoded literals, per this module suite's "no loose free string for a closed value set" rule | none today — both variables exist only so a future AWS-added store/key type is a variable-value change, not a module change |
 | Least-privilege IAM | Module never creates or widens the pipeline service role's policy; `iam:PassRole` is documented as the caller-identity's minimum, not broadened to `Resource: "*"` | none — this is a hard invariant, not a toggle |
@@ -255,7 +255,7 @@ actions a given pipeline uses.
 - The pipeline's service role, artifact S3 bucket, and KMS CMK are
   deliberately **excluded** from this module — each is a distinct blast
   radius owned by a purpose-built sibling module
-  (`tf-mod-aws-iam-role`, `tf-mod-aws-s3-bucket`, `tf-mod-aws-kms`), and
+  (`terraform-aws-iam-role`, `terraform-aws-s3-bucket`, `terraform-aws-kms`), and
   co-locating them here would force every pipeline consumer to also own
   bucket lifecycle/versioning and key rotation policy, which are orthogonal
   concerns.
